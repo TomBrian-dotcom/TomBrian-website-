@@ -608,6 +608,15 @@
       if (error) throw error;
       if (!data.user) throw new Error("Account was not created. Please try again.");
 
+      if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        showMessage("This email is already registered. Please use the Login link below. If you forgot your password, choose Forgot Password on the login page.", "error");
+        passwordInput.value = "";
+        confirmPasswordInput.value = "";
+        signupButton.disabled = false;
+        signupButton.textContent = "Create Account";
+        return;
+      }
+
       // ✅ FIX: Save phone number and full_name to profiles table
 if (data.user) {
   try {
@@ -651,7 +660,7 @@ if (data.user) {
       const lower = errorMessage.toLowerCase();
 
       if (lower.includes("already registered") || lower.includes("user already registered")) {
-        errorMessage = "This email is already registered. Please use another email or login to your existing account.";
+        errorMessage = "This email is already registered. Please log in to your existing account, or use Forgot Password on the login page.";
       } else if (lower.includes("invalid api key")) {
         errorMessage = "Supabase connection failed. Please check the publishable key in signup.html.";
       }
