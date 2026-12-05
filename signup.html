@@ -138,6 +138,30 @@
       cursor: pointer;
     }
 
+    .terms-card {
+      margin: 22px 0 14px;
+      padding: 14px 16px;
+      border: 1px solid #394253;
+      border-radius: 10px;
+      background: #0b0e15;
+    }
+
+    .terms-card summary {
+      color: #e5bd69;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .terms-preview {
+      padding-top: 12px;
+      color: #9da5b3;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .terms-preview p { margin: 8px 0; }
+
     .terms {
       display: flex;
       align-items: flex-start;
@@ -405,20 +429,23 @@
           </div>
         </div>
 
+        <details class="terms-card">
+          <summary>Read Terms &amp; Conditions and Privacy Policy</summary>
+          <div class="terms-preview">
+            <p>TomBrian is operated by <strong>TOMBRIAN AIRTIME &amp; DATA HUB</strong>. Please review the rules for accounts, purchases, payments, Safaricom offer changes, customer support and personal-data handling.</p>
+            <p><a href="terms.html" target="_blank" rel="noopener">Read full Terms &amp; Conditions</a></p>
+            <p><a href="privacy.html" target="_blank" rel="noopener">Read full Privacy Policy</a></p>
+          </div>
+        </details>
+
         <div class="terms">
-
-          <input
-            type="checkbox"
-            id="terms"
-            required
-          >
-
+          <input type="checkbox" id="terms" required>
           <label for="terms">
-            I agree to the TomBrian
-            <a href="#">Terms &amp; Conditions</a>
-            and understand that my account information will be handled securely.
+            I confirm that I have read and agree to the
+            <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>
+            and acknowledge the
+            <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.
           </label>
-
         </div>
 
         <button
@@ -477,6 +504,14 @@
 
   const signupForm = document.getElementById("signupForm");
   const signupButton = document.getElementById("signupButton");
+  const termsCheckbox = document.getElementById("terms");
+  const TERMS_VERSION = "1.0"; 
+  const termsAcceptedAt = () => new Date().toISOString();
+
+  signupButton.disabled = true;
+  termsCheckbox.addEventListener("change", () => {
+    signupButton.disabled = !termsCheckbox.checked;
+  });
   const message = document.getElementById("message");
   const passwordInput = document.getElementById("password");
   const confirmPasswordInput = document.getElementById("confirmPassword");
@@ -559,6 +594,11 @@
     const password = passwordInput.value;
     const confirmPassword = confirmPasswordInput.value;
 
+    if (!termsCheckbox.checked) {
+      showMessage("Please read and accept the Terms & Conditions and Privacy Policy before creating your account.", "error");
+      return;
+    }
+
     if (!fullName || !phone || !email || !password || !confirmPassword) {
       showMessage("Please fill in all fields.", "error");
       return;
@@ -597,6 +637,9 @@
           data: {
             full_name: fullName,
             phone,
+            terms_accepted: true,
+            terms_version: TERMS_VERSION,
+            terms_accepted_at: termsAcceptedAt(),
             ...(referralCode ? { referral_code: referralCode } : {})
           },
           // After the user clicks Supabase's verification email, this same
@@ -624,6 +667,9 @@ if (data.user) {
       id: data.user.id,
       full_name: fullName,
       phone: phone,
+      terms_accepted: true,
+      terms_version: TERMS_VERSION,
+      terms_accepted_at: data.user.user_metadata?.terms_accepted_at || termsAcceptedAt(),
       updated_at: new Date().toISOString()
     }, { onConflict: 'id' });
   } catch (profileError) {
