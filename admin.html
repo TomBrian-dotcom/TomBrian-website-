@@ -28,7 +28,24 @@ th,td{text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);font
 <div class="card"><div class="metric-label">Completed payments</div><div class="metric" id="completedCount">—</div></div>
 <div class="card"><div class="metric-label">Active offers</div><div class="metric" id="offerCount">—</div><button id="manageOffersBtn" style="margin-top:12px;width:100%">Manage Offers</button></div>
 </div>
-<section class="section hidden" id="customerRecords"><div class="section-head"><h2>Customer Records</h2><button id="closeCustomersBtn">Close Customers</button></div><p class="muted" id="customerRecordsStatus">Records are visible only in the verified administrator dashboard.</p><div class="table-wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Registered</th></tr></thead><tbody id="customerRows"><tr><td colspan="4" class="empty">Tap View Customers to load records.</td></tr></tbody></table></div></section>
+<section class="section hidden" id="customerRecords"><div class="section-head"><h2>Customer Records</h2><button id="closeCustomersBtn">Close Customers</button></div><p class="muted" id="customerRecordsStatus">Records are visible only in the verified administrator dashboard.</p><div class="table-wrap"><table><thead><tr><th>Name</th><th>Phone</th><th>Role</th><th>Registered</th></tr></thead><tbody id="customerRows"><tr><td colspan="4" class="empty">Tap View Customers to load records.</td></tr></tbody></table></div>
+<section class="section card" id="customerCareInbox">
+ <div class="section-head"><h2>Customer Care Inbox</h2><button type="button" id="refreshChatBtn">Refresh Chats</button></div>
+ <p class="muted">Private customer conversations. Only verified administrators can view and reply.</p>
+ <div style="display:grid;grid-template-columns:minmax(190px,0.8fr) minmax(0,1.5fr);gap:12px">
+  <div class="table-wrap" style="min-width:0"><div id="chatConversationList" style="max-height:430px;overflow:auto"><div class="empty">Loading conversations…</div></div></div>
+  <div class="card" style="padding:12px;min-width:0">
+   <div id="chatSelectedCustomer" class="muted" style="margin-bottom:10px">Select a customer conversation.</div>
+   <div id="chatMessages" style="height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:8px;background:#090d16;border:1px solid var(--line);border-radius:10px"><div class="empty">No conversation selected.</div></div>
+   <form id="chatReplyForm" style="display:flex;gap:8px;margin-top:10px">
+    <input id="chatReplyInput" maxlength="2000" autocomplete="off" placeholder="Write a reply…" disabled required style="flex:1;min-width:0;padding:11px;border-radius:9px;border:1px solid var(--line);background:#090d16;color:white">
+    <button id="chatReplyBtn" type="submit" disabled>Send</button>
+   </form>
+   <div id="chatStatus" class="muted" style="margin-top:8px" aria-live="polite"></div>
+  </div>
+ </div>
+</section>
+</section>
 <details class="section card" id="transactionHistoryCard"><summary class="section-head"><h2>Transaction History</h2><span class="muted" id="historyCount">Latest 50 records</span><span class="history-chevron" aria-hidden="true">⌄</span></summary><form id="historySearchForm" class="actions" style="margin:0 0 12px;flex-wrap:wrap"><input id="historySearch" type="search" placeholder="Search phone, offer, receipt or status" style="flex:1;min-width:190px;padding:11px;border-radius:9px;border:1px solid var(--line);background:#111624;color:white"><button type="submit" id="historySearchBtn">Search</button><button type="button" id="clearHistorySearch">Clear</button></form><div class="table-wrap"><table><thead><tr><th>Date</th><th>Offer</th><th>Phone</th><th>Amount</th><th>Status</th><th>M-Pesa receipt</th></tr></thead><tbody id="purchaseRows"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody></table></div></details>
 <section class="section hidden" id="offerManagement">
 <div class="section-head"><h2>Manage Offers</h2><button id="closeOfferManager">Close</button></div>
@@ -90,6 +107,81 @@ async function loadData(){
  }catch(error){console.error("Admin dashboard:",error);status("Could not load dashboard data: "+(error.message||"Please check database permissions."),"error");}
  finally{refreshButton.disabled=false;refreshButton.textContent=originalLabel;}
 }
+
+let selectedChatUserId=null;
+let chatMessagesCache=[];
+let chatProfiles={};
+function setChatStatus(message,isError=false){el("chatStatus").textContent=message;el("chatStatus").style.color=isError?"#ffb1b1":"var(--muted)";}
+function renderChatConversations(messages){
+ const latestByUser=new Map();
+ for(const m of messages){if(!latestByUser.has(m.user_id))latestByUser.set(m.user_id,m);}
+ const entries=[...latestByUser.entries()].sort((a,b)=>new Date(b[1].created_at)-new Date(a[1].created_at));
+ el("chatConversationList").innerHTML=entries.length?entries.map(([userId,m])=>{
+  const p=chatProfiles[userId]||{};
+  const label=p.full_name||p.phone||("Customer "+userId.slice(0,8));
+  const active=userId===selectedChatUserId;
+  return '<button type="button" data-chat-user="'+esc(userId)+'" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:'+(active?'#253044':'transparent')+';padding:12px"><strong>'+esc(label)+'</strong><div class="muted">'+esc(m.message.slice(0,75))+'</div><div class="muted">'+esc(new Date(m.created_at).toLocaleString())+'</div></button>';
+ }).join(""):'<div class="empty">No customer messages yet.</div>';
+}
+function renderChatMessages(){
+ const rows=chatMessagesCache.filter(m=>m.user_id===selectedChatUserId);
+ el("chatMessages").innerHTML=rows.length?rows.map(m=>{
+  const mine=m.sender_type==="admin";
+  return '<div style="align-self:'+(mine?'flex-end':'flex-start')+';max-width:88%;padding:9px 11px;border-radius:12px;background:'+(mine?'#4a3920':'#171e2d')+';border:1px solid var(--line)"><div style="font-size:11px;color:var(--gold);margin-bottom:4px">'+(mine?'Admin':'Customer')+'</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.message)+'</div><div class="muted" style="margin-top:5px;font-size:10px">'+esc(new Date(m.created_at).toLocaleString())+'</div></div>';
+ }).join(""):'<div class="empty">No messages in this conversation yet.</div>';
+ el("chatMessages").scrollTop=el("chatMessages").scrollHeight;
+}
+async function loadCustomerCareInbox(){
+ const button=el("refreshChatBtn");button.disabled=true;button.textContent="Loading…";
+ try{
+  const {data:messages,error}=await supabase.from("support_chat_messages").select("id,user_id,sender_type,message,created_at").order("created_at",{ascending:true}).limit(2000);
+  if(error)throw error;
+  chatMessagesCache=messages||[];
+  const userIds=[...new Set(chatMessagesCache.map(m=>m.user_id))];
+  chatProfiles={};
+  if(userIds.length){
+   const {data:profiles,error:profileError}=await supabase.from("profiles").select("id,full_name,phone").in("id",userIds);
+   if(profileError)throw profileError;
+   for(const p of profiles||[])chatProfiles[p.id]=p;
+  }
+  renderChatConversations(chatMessagesCache);
+  if(selectedChatUserId&&!userIds.includes(selectedChatUserId))selectedChatUserId=null;
+  if(selectedChatUserId){
+   const p=chatProfiles[selectedChatUserId]||{};
+   el("chatSelectedCustomer").textContent=(p.full_name||p.phone||"Customer")+" • "+selectedChatUserId;
+   renderChatMessages();
+  }else{
+   el("chatSelectedCustomer").textContent="Select a customer conversation.";
+   el("chatMessages").innerHTML='<div class="empty">Choose a conversation from the list.</div>';
+   el("chatReplyInput").disabled=true;el("chatReplyBtn").disabled=true;
+  }
+  setChatStatus("Loaded "+userIds.length+" customer conversation(s).");
+ }catch(error){console.error("Customer Care inbox:",error);setChatStatus("Could not load chats: "+(error.message||"Check chat table and administrator permissions."),true);el("chatConversationList").innerHTML='<div class="empty">Customer Care inbox unavailable.</div>';}
+ finally{button.disabled=false;button.textContent="Refresh Chats";}
+}
+el("chatConversationList").addEventListener("click",event=>{
+ const button=event.target.closest("button[data-chat-user]");if(!button)return;
+ selectedChatUserId=button.dataset.chatUser;
+ const p=chatProfiles[selectedChatUserId]||{};
+ el("chatSelectedCustomer").textContent=(p.full_name||p.phone||"Customer")+" • "+selectedChatUserId;
+ el("chatReplyInput").disabled=false;el("chatReplyBtn").disabled=false;
+ renderChatConversations(chatMessagesCache);renderChatMessages();
+});
+el("refreshChatBtn").addEventListener("click",loadCustomerCareInbox);
+el("chatReplyForm").addEventListener("submit",async event=>{
+ event.preventDefault();
+ const message=el("chatReplyInput").value.trim();
+ if(!selectedChatUserId||!message)return;
+ const button=el("chatReplyBtn");button.disabled=true;
+ try{
+  const {data,error}=await supabase.from("support_chat_messages").insert({user_id:selectedChatUserId,sender_type:"admin",message}).select("id,user_id,sender_type,message,created_at").single();
+  if(error)throw error;
+  chatMessagesCache.push(data);el("chatReplyInput").value="";
+  renderChatMessages();renderChatConversations(chatMessagesCache);setChatStatus("Reply sent.");
+ }catch(error){console.error("Customer Care reply:",error);setChatStatus("Could not send reply: "+(error.message||"Check administrator permissions."),true);}
+ finally{button.disabled=false;}
+});
+
 let cachedOffers=[];
 let cachedTransactions=[];
 function renderTransactions(rows){
