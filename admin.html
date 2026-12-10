@@ -16,7 +16,7 @@ main{max-width:1100px;margin:auto;padding:22px 16px 60px}h1{font-size:25px;margi
 th,td{text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}th{color:var(--muted);font-weight:700;background:#151c2a}tr:last-child td{border-bottom:0}
 .pill{display:inline-block;border-radius:30px;padding:4px 8px;background:#253044;color:#d9e1ee;font-size:11px;text-transform:capitalize}.pill.completed{background:#143d30;color:#9aebc7}.pill.failed{background:#482329;color:#ffb0b0}
 .empty{padding:20px;color:var(--muted);font-size:13px}.actions{display:flex;gap:8px;align-items:center}.hidden{display:none!important}
-@media(max-width:720px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start}.metric{font-size:24px}}
+@media(max-width:720px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start}.metric{font-size:24px}#customerCareInbox>div:nth-of-type(2){grid-template-columns:1fr!important}}
 </style></head><body>
 <header><div><div class="brand">TomBrian Admin</div><div class="sub">Secure business management</div></div><div class="actions"><button id="refreshBtn">Refresh</button><button id="logoutBtn">Sign out</button></div></header>
 <main><h1>Admin Dashboard</h1><p class="muted">Overview of customers, offer purchases and available offers.</p>
@@ -270,13 +270,13 @@ el("manageOfferRows").addEventListener("click",async event=>{
 });
 el("refreshBtn").addEventListener("click",async()=>{
  try{
-   if(await checkAdmin()) await loadData();
+   if(await checkAdmin()){await loadData();await loadCustomerCareInbox();}
  }catch(error){
    console.error("Admin refresh:",error);
    status("Refresh failed: "+(error.message||"Please sign in again."),"error");
  }
 });
 el("logoutBtn").addEventListener("click",async()=>{await supabase.auth.signOut();location.replace("login.html");});
-try{if(await checkAdmin())await loadData();}catch(error){console.error(error);status("Admin verification failed: "+(error.message||"Please try again."),"error");}
+try{if(await checkAdmin()){await loadData();await loadCustomerCareInbox();}}catch(error){console.error(error);status("Admin verification failed: "+(error.message||"Please try again."),"error");}
 supabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT")location.replace("login.html");});
 </script></body></html>
